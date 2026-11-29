@@ -1,4 +1,4 @@
-import { loadSubjects, saveSubject, deleteSubject, subjectNameExists } from "../services/subjects.service.js";
+import { ensureDefaultSubjects, saveSubject, deleteSubject, subjectNameExists } from "../services/subjects.service.js";
 import { $, showToast } from "../utils/dom.js";
 import { escapeHTML, validSubjectColor, getErrorMessage } from "../utils/helpers.js";
 import { t } from "../utils/i18n.js";
@@ -124,7 +124,7 @@ export function initSubjects({ state, onDataChanged }) {
     if (!state.user) return;
     const userId = state.user.id;
     try {
-      state.subjects = await loadSubjects(userId);
+      state.subjects = await ensureDefaultSubjects(userId);
       if (state.user?.id !== userId) return;
       if (renderAfter) render();
     } catch (error) {
