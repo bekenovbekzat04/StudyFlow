@@ -131,3 +131,10 @@
 .focus-selected-task div{display:grid;gap:4px;min-width:0}.focus-selected-task small{font-size:9px;color:#a0a2b2}.focus-selected-task strong{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:850px){.focus-layout{grid-template-columns:1fr}.focus-task-card{padding:20px}}
 @media(max-width:600px){.focus-page-heading h1{font-size:22px}.focus-timer-card{padding:17px 12px}.focus-mode-tabs{width:100%;justify-content:center}.focus-mode-tabs button{padding:9px 8px;font-size:10px}.focus-timer-ring{width:min(260px,68vw);margin:22px 0 18px}.focus-timer-ring:before{inset:9px}.focus-controls{gap:6px}.focus-controls .primary-button,.focus-controls .secondary-button{min-width:72px;padding:10px 11px}.focus-task-card h2{font-size:16px}}
+.focus-duration-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin-top:12px}
+.focus-duration-settings label{display:grid;grid-template-columns:minmax(0,1fr) 58px auto;align-items:center;gap:5px;min-width:0;padding:7px 8px;border:1px solid #efedf6;border-radius:8px;color:#777a8d;font-size:9px}
+.focus-duration-settings label>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.focus-duration-settings input{width:58px;height:32px;border:1px solid #e8e9f1;border-radius:7px;padding:0 6px;text-align:center;color:#55586d;font:600 11px "Noto Sans",sans-serif}
+.focus-duration-settings small{color:#a0a2b2;font-size:8px}
+body{font-family:"Noto Sans","DM Sans",sans-serif}
+@media(max-width:600px){.focus-duration-settings{gap:5px}.focus-duration-settings label{grid-template-columns:minmax(0,1fr) 48px auto;padding:6px 5px}.focus-duration-settings input{width:48px}.dashboard-complete-action{max-width:82px;white-space:normal}}

@@ -96,6 +96,9 @@ export function initTasks({ state, onDataChanged, notify }) {
   let detailsScrollTop = 0;
   let detailsListScrollTop = 0;
   let detailsBusy = false;
+  let pendingDetailsSubtasks = null;
+  let detailsSubtasksDraft = null;
+  let taskMutationVersion = 0;
   const detailsPanel = document.createElement("dialog");
   detailsPanel.id = "task-details-panel";
   detailsPanel.className = "task-details-panel";
@@ -139,7 +142,9 @@ export function initTasks({ state, onDataChanged, notify }) {
   }
 
   function applyRow(row, isNew = false) {
+    const existing = state.tasks.find(item => String(item.id) === String(row.id));
     const task = mapRow(row);
+    if (!Array.isArray(row.task_subtasks) && existing) task.subtasks = existing.subtasks;
     const index = state.tasks.findIndex(item => String(item.id) === String(task.id));
     if (index >= 0) state.tasks[index] = task;
     else if (isNew) state.tasks.unshift(task);
@@ -301,6 +306,7 @@ export function initTasks({ state, onDataChanged, notify }) {
   async function load({ reportError = true, renderAfter = true } = {}) {
     if (!state.user) return;
     const userId = state.user.id;
+    const requestVersion = taskMutationVersion;
     taskBulk.clear();
     overdueBulk.clear();
     tasksLoading = true;
@@ -310,6 +316,11 @@ export function initTasks({ state, onDataChanged, notify }) {
     try {
       const rows = await loadTasks(userId);
       if (state.user?.id !== userId) return;
+      if (requestVersion !== taskMutationVersion) {
+        tasksLoading = false;
+        if (renderAfter) render();
+        return;
+      }
       state.tasks = rows.map(mapRow);
       tasksLoading = false;
       tasksLoadError = null;
@@ -318,6 +329,11 @@ export function initTasks({ state, onDataChanged, notify }) {
       if (renderAfter) render();
     } catch (error) {
       if (state.user?.id !== userId) return;
+      if (requestVersion !== taskMutationVersion) {
+        tasksLoading = false;
+        if (renderAfter) render();
+        return;
+      }
       state.tasks = [];
       tasksLoading = false;
       tasksLoadError = getErrorMessage(error);
@@ -419,6 +435,7 @@ export function initTasks({ state, onDataChanged, notify }) {
   function renderDetailsPanel(task) {
     if (!task) return;
     detailsTaskId = task.id;
+    detailsSubtasksDraft = (task.subtasks || []).map(subtask => ({ ...subtask }));
     $("#task-details-title").textContent = task.title;
     const subject = state.subjects.find(item => String(item.id) === String(task.subjectId));
     const statusLabel = task.status === "completed" ? t("tasks.completed") : task.status === "progress" ? t("tasks.inProgress") : t("tasks.toDo");
@@ -459,12 +476,22 @@ export function initTasks({ state, onDataChanged, notify }) {
     });
   }
 
+  function getDetailsSubtasks(task) {
+    const source = pendingDetailsSubtasks || detailsSubtasksDraft || task.subtasks || [];
+    return source.map(subtask => ({ ...subtask }));
+  }
+
   function closeDetailsPanel() {
     if (detailsPanel.open) detailsPanel.close();
   }
 
   async function saveDetailsSubtasks(nextSubtasks) {
-    if (detailsBusy || !state.user) return;
+    if (!state.user) return;
+    if (detailsBusy) {
+      pendingDetailsSubtasks = nextSubtasks.map(subtask => ({ ...subtask }));
+      detailsSubtasksDraft = pendingDetailsSubtasks.map(subtask => ({ ...subtask }));
+      return;
+    }
     const task = state.tasks.find(item => String(item.id) === String(detailsTaskId));
     if (!task) return;
     const normalized = nextSubtasks.map((subtask, position) => ({
@@ -477,8 +504,10 @@ export function initTasks({ state, onDataChanged, notify }) {
       renderDetailsPanel(task);
       return;
     }
+    detailsSubtasksDraft = normalized.map(subtask => ({ ...subtask }));
     const userId = state.user.id;
     detailsBusy = true;
+    taskMutationVersion += 1;
     try {
       const row = await saveTaskWithSubtasks(userId, task.id, {
         subject_id: task.subjectId,
@@ -489,16 +518,23 @@ export function initTasks({ state, onDataChanged, notify }) {
         priority: task.priority
       }, normalized);
       if (state.user?.id !== userId) return;
+      taskMutationVersion += 1;
       applyRow(row);
       render();
       renderOverdue();
       const updated = state.tasks.find(item => String(item.id) === String(task.id));
-      renderDetailsPanel(updated || task);
+      if (!pendingDetailsSubtasks && String(detailsTaskId) === String(task.id)) renderDetailsPanel(updated || task);
+      else if (updated) detailsSubtasksDraft = updated.subtasks.map(subtask => ({ ...subtask }));
       notify(t("tasks.updateSuccess"));
     } catch (error) {
       if (state.user?.id === userId) notify(t("tasks.updateError", { error: getErrorMessage(error) }), true);
     } finally {
       detailsBusy = false;
+      if (pendingDetailsSubtasks) {
+        const queuedSubtasks = pendingDetailsSubtasks;
+        pendingDetailsSubtasks = null;
+        saveDetailsSubtasks(queuedSubtasks);
+      }
     }
   }
 
@@ -622,11 +658,6 @@ export function initTasks({ state, onDataChanged, notify }) {
         return;
       }
       const taskStatus = normalizeStatus($("#task-status").value);
-      if (taskStatus === "completed") {
-        const unfinished = normalizedSubtasks.filter(subtask => !subtask.is_completed).length;
-        if (unfinished && !window.confirm(t("tasks.completeParentConfirm", { count: unfinished }))) return;
-        if (unfinished) normalizedSubtasks.forEach(subtask => { subtask.is_completed = true; });
-      }
       const subject = await resolveTaskSubject(userId, $("#task-subject").value);
       if (state.user?.id !== userId) return;
       if (subject && !state.subjects.some(item => String(item.id) === String(subject.id))) {
@@ -655,6 +686,7 @@ export function initTasks({ state, onDataChanged, notify }) {
         status: taskStatus,
         priority: normalizePriority($("#task-priority").value)
       };
+      taskMutationVersion += 1;
       const row = await saveTaskWithSubtasks(
         userId,
         editing ? editingTaskId : null,
@@ -662,6 +694,7 @@ export function initTasks({ state, onDataChanged, notify }) {
         normalizedSubtasks
       );
       if (state.user?.id !== userId) return;
+      taskMutationVersion += 1;
       applyRow(row, !editing);
       if (editing) { taskBulk.deselect([row.id]); overdueBulk.deselect([row.id]); }
       dialog.close();
@@ -683,25 +716,18 @@ export function initTasks({ state, onDataChanged, notify }) {
   async function changeStatus(id, status, control = null) {
     if (busy || !state.user) return;
     const userId = state.user.id;
-    if (status === "completed") {
-      const task = state.tasks.find(item => String(item.id) === String(id));
-      const unfinished = task?.subtasks?.filter(subtask => !subtask.is_completed).length || 0;
-      if (unfinished && !window.confirm(t("tasks.completeParentConfirm", { count: unfinished }))) {
-        if (control) control.value = normalizeStatus(task?.status || "todo");
-        return;
-      }
-    }
     busy = true;
+    taskMutationVersion += 1;
     if (control) control.disabled = true;
     try {
       const row = status === "completed"
         ? await completeTaskWithSubtasks(userId, id)
         : await updateTaskStatus(userId, id, status);
       if (state.user?.id !== userId) return;
+      taskMutationVersion += 1;
       if (status === "completed") {
         const task = state.tasks.find(item => String(item.id) === String(id));
-        task?.subtasks?.forEach(subtask => { subtask.is_completed = true; });
-        row.task_subtasks = task?.subtasks || [];
+        if (!Array.isArray(row.task_subtasks)) row.task_subtasks = task?.subtasks || [];
       } else {
         const task = state.tasks.find(item => String(item.id) === String(id));
         row.task_subtasks = task?.subtasks || [];
@@ -719,17 +745,43 @@ export function initTasks({ state, onDataChanged, notify }) {
     } finally { busy = false; if (control) control.disabled = false; }
   }
 
+  async function completeTaskById(id) {
+    if (busy || !state.user) return;
+    const task = state.tasks.find(item => String(item.id) === String(id));
+    if (!task || task.status === "completed") return;
+    const userId = state.user.id;
+    busy = true;
+    taskMutationVersion += 1;
+    try {
+      const row = await completeTaskWithSubtasks(userId, id);
+      if (state.user?.id !== userId) return;
+      taskMutationVersion += 1;
+      if (!Array.isArray(row.task_subtasks)) row.task_subtasks = task.subtasks || [];
+      applyRow(row);
+      taskBulk.deselect([id]);
+      overdueBulk.deselect([id]);
+      await onDataChanged({ type: "tasks" });
+      notify(t("tasks.statusSuccess"));
+    } catch (error) {
+      if (state.user?.id === userId) notify(t("tasks.statusError", { error: getErrorMessage(error) }), true);
+    } finally {
+      busy = false;
+    }
+  }
+
   async function remove(id) {
     if (busy || !state.user) return;
     const userId = state.user.id;
     const task = state.tasks.find(item => String(item.id) === String(id));
     if (!task || !window.confirm(t("tasks.deleteConfirm", { title: task.title }))) return;
     busy = true;
+    taskMutationVersion += 1;
     const removeButton = [...$$("[data-delete]", list), ...$$("[data-delete]", overdueList)].find(button => button.dataset.delete === String(id));
     if (removeButton) removeButton.disabled = true;
     try {
       const archivedRow = await archiveTask(userId, id);
       if (state.user?.id !== userId) return;
+      taskMutationVersion += 1;
       state.tasks = state.tasks.filter(item => String(item.id) !== String(id));
       await onDataChanged({ type: "taskArchived", row: archivedRow });
       notify(t("tasks.deleteSuccess"));
@@ -746,17 +798,9 @@ export function initTasks({ state, onDataChanged, notify }) {
     const ids = selection.selectedIds();
     if (!ids.length) return;
     if (kind === "archive" && !window.confirm(t("bulk.confirmArchive", { count: ids.length }))) return;
-    if (kind === "complete") {
-      const unfinished = ids.reduce((total, id) => {
-        const task = state.tasks.find(item => String(item.id) === String(id));
-        return total + (task?.subtasks?.filter(subtask => !subtask.is_completed).length || 0);
-      }, 0);
-      if (!window.confirm(unfinished
-        ? t("tasks.completeParentsConfirm", { count: unfinished })
-        : t("tasks.completeParentsConfirmEmpty", { count: ids.length }))) return;
-    }
     const userId = state.user.id;
     busy = true;
+    taskMutationVersion += 1;
     selection.setBusy(true);
     try {
       if (kind === "complete" || kind === "returnActive") {
@@ -764,12 +808,7 @@ export function initTasks({ state, onDataChanged, notify }) {
           ? await completeTasksWithSubtasks(userId, ids)
           : await updateTasksStatus(userId, ids, "todo");
         if (state.user?.id !== userId) return;
-        if (kind === "complete") {
-          ids.forEach(id => {
-            const task = state.tasks.find(item => String(item.id) === String(id));
-            task?.subtasks?.forEach(subtask => { subtask.is_completed = true; });
-          });
-        }
+        taskMutationVersion += 1;
         rows.forEach(row => {
           if (!row.task_subtasks) {
             const task = state.tasks.find(item => String(item.id) === String(row.id));
@@ -784,6 +823,7 @@ export function initTasks({ state, onDataChanged, notify }) {
       } else {
         const rows = await archiveTasks(userId, ids);
         if (state.user?.id !== userId) return;
+        taskMutationVersion += 1;
         const archivedIds = new Set(rows.map(row => String(row.id)));
         state.tasks = state.tasks.filter(task => !archivedIds.has(String(task.id)));
         const failed = ids.length - rows.length;
@@ -846,7 +886,10 @@ export function initTasks({ state, onDataChanged, notify }) {
       input.focus();
       return;
     }
-    saveDetailsSubtasks([...(task.subtasks || []), { id: null, title, is_completed: false, position: (task.subtasks || []).length }]);
+    const subtasks = getDetailsSubtasks(task);
+    subtasks.push({ id: null, title, is_completed: false, position: subtasks.length });
+    detailsSubtasksDraft = subtasks;
+    saveDetailsSubtasks(subtasks);
     input.value = "";
   });
   $("#task-details-new-subtask").addEventListener("keydown", event => {
@@ -860,25 +903,28 @@ export function initTasks({ state, onDataChanged, notify }) {
     if (!task) return;
     const complete = event.target.closest("[data-details-subtask-complete]");
     if (complete) {
-      const subtasks = (task.subtasks || []).map(subtask => ({ ...subtask }));
+      const subtasks = getDetailsSubtasks(task);
       subtasks[Number(complete.dataset.detailsSubtaskComplete)].is_completed = complete.checked;
+      detailsSubtasksDraft = subtasks;
       saveDetailsSubtasks(subtasks);
       return;
     }
     const title = event.target.closest("[data-details-subtask-title]");
     if (title) {
-      const subtasks = (task.subtasks || []).map(subtask => ({ ...subtask }));
+      const subtasks = getDetailsSubtasks(task);
       subtasks[Number(title.dataset.detailsSubtaskTitle)].title = title.value;
+      detailsSubtasksDraft = subtasks;
       saveDetailsSubtasks(subtasks);
     }
   });
   $("#task-details-subtask-list").addEventListener("click", event => {
     const task = state.tasks.find(item => String(item.id) === String(detailsTaskId));
     if (!task) return;
-    const subtasks = (task.subtasks || []).map(subtask => ({ ...subtask }));
+    const subtasks = getDetailsSubtasks(task);
     const remove = event.target.closest("[data-details-subtask-delete]");
     if (remove) {
       subtasks.splice(Number(remove.dataset.detailsSubtaskDelete), 1);
+      detailsSubtasksDraft = subtasks;
       saveDetailsSubtasks(subtasks);
       return;
     }
@@ -889,6 +935,7 @@ export function initTasks({ state, onDataChanged, notify }) {
       const swap = up ? index - 1 : index + 1;
       if (swap >= 0 && swap < subtasks.length) {
         [subtasks[index], subtasks[swap]] = [subtasks[swap], subtasks[index]];
+        detailsSubtasksDraft = subtasks;
         saveDetailsSubtasks(subtasks);
       }
     }
@@ -1011,7 +1058,7 @@ export function initTasks({ state, onDataChanged, notify }) {
     if (event.key === "Escape") closeSearchResults();
   });
 
-  return { view, overdueView, load, render, renderOverdue, refreshLanguage, populateSubjectSelect, openTaskById, openDashboardAddTask: () => openDialog(null, { dueToday: true }), syncSubjectNames, applyRow, closeSearchResults };
+  return { view, overdueView, load, render, renderOverdue, refreshLanguage, populateSubjectSelect, openTaskById, openDashboardAddTask: () => openDialog(null, { dueToday: true }), completeTaskById, syncSubjectNames, applyRow, closeSearchResults };
 }
 
 

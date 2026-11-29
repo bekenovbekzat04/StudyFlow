@@ -134,6 +134,10 @@ function readSavedLanguage() {
 
 export function getLanguage() { return currentLanguage; }
 
+Object.assign(messages.en, {"dashboard.markCompleted": "Mark as Completed", "focus.durationInMinutes": "{mode} duration in minutes", "focus.minutesShort": "min"});
+Object.assign(messages.ru, {"dashboard.markCompleted": "Отметить как выполненное", "focus.durationInMinutes": "Длительность «{mode}» в минутах", "focus.minutesShort": "мин"});
+Object.assign(messages.kk, {"dashboard.markCompleted": "Орындалды деп белгілеу", "focus.durationInMinutes": "«{mode}» ұзақтығы (минутпен)", "focus.minutesShort": "мин"});
+
 export function setLanguage(language, { persist = true } = {}) {
   currentLanguage = SUPPORTED.includes(language) ? language : "en";
   if (persist) {

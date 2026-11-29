@@ -1,18 +1,19 @@
 /* A bounded Dashboard grid reserves enough room for the week agenda and progress card. */
-.content-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);grid-template-rows:minmax(320px,1.15fr) minmax(190px,1fr);height:clamp(527px,56vh,680px);align-items:stretch;gap:17px}
+.content-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(320px,1.15fr) minmax(190px,1fr);height:clamp(527px,56vh,680px);align-items:stretch;gap:17px}
 .right-column{display:contents}
 .dashboard-today-panel{grid-column:1;grid-row:1 / span 2;height:auto;min-height:0;max-height:none;overflow:hidden}
 .dashboard-today-list{display:grid;flex:1 1 0%;height:0;min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d9d6eb transparent;scrollbar-gutter:stable;grid-auto-rows:78px;align-content:start}
 .dashboard-today-task{box-sizing:border-box;height:78px;min-height:78px;max-height:78px;min-width:0;overflow:hidden;padding:0 10px;border:1px solid transparent;border-bottom-color:#f1f1f6;border-radius:9px}
-.dashboard-today-task:hover,.dashboard-today-task:focus-visible{background:#faf9ff;border-color:#efedfa;outline:none}
-.dashboard-today-task:focus-visible{box-shadow:0 0 0 2px #8c7bea55}
+.dashboard-today-task:hover,.dashboard-today-task:focus-within{background:#faf9ff;border-color:#efedfa;outline:none}
+.dashboard-today-task:focus-within{box-shadow:0 0 0 2px #8c7bea55}
 .dashboard-today-copy{overflow:hidden}
 .dashboard-today-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dashboard-today-panel>.empty-state:not(.hidden){display:grid;flex:1 1 auto;min-height:0;place-items:center}
 .right-column>.week-panel{grid-column:2;grid-row:1;height:auto;min-height:320px;max-height:none}
 .right-column>.progress-panel{grid-column:2;grid-row:2;min-height:190px}
 .week-panel>.week-days{margin-block:14px 10px}
-.week-panel>.dashboard-deadlines-list{min-height:0}
+.week-panel>.dashboard-deadlines-list{min-height:0;overflow-y:hidden;gap:7px}
+.week-panel>.dashboard-deadlines-list>.dashboard-deadline-item:nth-child(n+3){display:none}
 .dashboard-deadline-item{min-width:0}
 .dashboard-deadline-copy{min-width:0}
 .dashboard-today-copy{min-width:0}
@@ -27,7 +28,7 @@
 
 @media(max-width:1100px){
   .topbar,.page-content{padding-inline:clamp(18px,2.5vw,28px)}
-  .content-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+  .content-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
   .stats-grid{gap:12px}
   .stat-card{padding:15px}
   .progress-content{gap:clamp(16px,2.5vw,28px)}

@@ -108,6 +108,26 @@
   .week-panel .dashboard-deadline-copy small,.dashboard-week-dialog .dashboard-deadline-copy small{font-size:10px}
 }
 
+.week-panel>.dashboard-deadlines-list>.dashboard-deadline-item{
+  grid-template-columns:56px 6px minmax(0,1fr);
+  gap:8px;
+  padding:8px 10px;
+}
+.week-panel>.dashboard-deadlines-list>.dashboard-deadline-item .agenda-dot{
+  height:24px;
+}
+.week-panel>.dashboard-deadlines-list>.dashboard-deadline-item .dashboard-deadline-copy{
+  gap:2px;
+}
+.week-panel>.dashboard-deadlines-list>.dashboard-deadline-item .dashboard-deadline-copy strong{
+  font-size:12px;
+  line-height:1.25;
+}
+.week-panel>.dashboard-deadlines-list>.dashboard-deadline-item .dashboard-deadline-copy small{
+  font-size:10px;
+  line-height:1.25;
+}
+
 /* Compact tabs and shared semantic controls for the task workspace. */
 .task-status-tabs{display:inline-flex;align-items:center;gap:3px;margin-top:13px;padding:3px;border:1px solid var(--line);border-radius:10px;background:#f8f8fc}
 .task-status-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:6px 11px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);font:600 11px "DM Sans",sans-serif;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}

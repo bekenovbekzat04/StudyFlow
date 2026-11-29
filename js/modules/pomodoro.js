@@ -4,18 +4,36 @@ import { t, getLanguage } from "../utils/i18n.js";
 import { startBreakGame, stopBreakGame } from "./breakGame.js";
 import { enhanceFilterDropdown } from "../utils/filterDropdown.js";
 
-const MODES = {
-  focus: { minutes: 25 },
-  short: { minutes: 5 },
-  long: { minutes: 15 }
+const DEFAULT_DURATIONS = {
+  focus: 25,
+  short: 5,
+  long: 15
 };
+
+function loadDurations() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("studyflow_pomodoro_durations") || "{}");
+    return Object.fromEntries(Object.entries(DEFAULT_DURATIONS).map(([mode, fallback]) => {
+      const value = Number(saved[mode]);
+      return [mode, Number.isFinite(value) ? Math.max(1, Math.min(180, Math.round(value))) : fallback];
+    }));
+  } catch (_) {
+    return { ...DEFAULT_DURATIONS };
+  }
+}
+
+const MODES = Object.fromEntries(Object.entries(loadDurations()).map(([mode, minutes]) => [mode, { minutes }]));
+
+function formatInitialTime(minutes) {
+  return `${String(minutes).padStart(2, "0")}:00`;
+}
 
 export function initPomodoro({ state }) {
   const pageContent = $(".page-content");
   const view = document.createElement("section");
   view.id = "focus-mode-page";
   view.className = "focus-page hidden";
-  view.innerHTML = `<div class="focus-page-heading"><div><h1>Focus Mode</h1><p>A little focused time goes a long way.</p></div></div><div class="focus-layout"><section class="focus-timer-card" aria-label="Pomodoro timer"><div class="focus-mode-tabs" role="group" aria-label="Timer mode"><button type="button" data-pomodoro-mode="focus" class="active">Focus</button><button type="button" data-pomodoro-mode="short">Short Break</button><button type="button" data-pomodoro-mode="long">Long Break</button></div><div class="focus-timer-ring" id="focus-timer-ring"><div class="focus-timer-face"><span id="focus-time">25:00</span><small id="focus-mode-label">Focus</small></div></div><div class="focus-controls"><button type="button" class="primary-button" id="focus-start">Start</button><button type="button" class="secondary-button hidden" id="focus-pause">Pause</button><button type="button" class="primary-button hidden" id="focus-resume">Resume</button><button type="button" class="secondary-button" id="focus-reset">Reset</button></div><p class="focus-status" id="focus-status" role="status" aria-live="polite">Ready when you are.</p></section><aside class="focus-task-card"><div class="focus-task-selection"><span class="eyebrow">YOUR SESSION</span><h2>What are you focusing on?</h2><p>Select one of your current tasks to keep it in view while you work.</p><label class="field-label" for="focus-task-select">Task<select id="focus-task-select"><option value="">${t("focus.noTask")}</option></select></label><div class="focus-selected-task"><span class="focus-selected-mark">✦</span><div><small>Currently selected</small><strong id="focus-task-title">No task selected</strong></div></div></div><div id="break-game-panel" class="break-game-panel hidden" aria-label="Break mini-game"></div></aside></div>`;
+  view.innerHTML = `<div class="focus-page-heading"><div><h1>Focus Mode</h1><p>A little focused time goes a long way.</p></div></div><div class="focus-layout"><section class="focus-timer-card" aria-label="Pomodoro timer"><div class="focus-mode-tabs" role="group" aria-label="Timer mode"><button type="button" data-pomodoro-mode="focus" class="active">Focus</button><button type="button" data-pomodoro-mode="short">Short Break</button><button type="button" data-pomodoro-mode="long">Long Break</button></div><div class="focus-duration-settings"><label><span data-focus-duration-label="focus">Focus</span><input type="number" min="1" max="180" step="1" value="${MODES.focus.minutes}" data-focus-duration="focus" aria-label="${escapeHTML(t("focus.durationInMinutes", { mode: t("focus.focus") }))}"><small>${t("focus.minutesShort")}</small></label><label><span data-focus-duration-label="short">Short Break</span><input type="number" min="1" max="180" step="1" value="${MODES.short.minutes}" data-focus-duration="short" aria-label="${escapeHTML(t("focus.durationInMinutes", { mode: t("focus.short") }))}"><small>${t("focus.minutesShort")}</small></label><label><span data-focus-duration-label="long">Long Break</span><input type="number" min="1" max="180" step="1" value="${MODES.long.minutes}" data-focus-duration="long" aria-label="${escapeHTML(t("focus.durationInMinutes", { mode: t("focus.long") }))}"><small>${t("focus.minutesShort")}</small></label></div><div class="focus-timer-ring" id="focus-timer-ring"><div class="focus-timer-face"><span id="focus-time">${formatInitialTime(MODES.focus.minutes)}</span><small id="focus-mode-label">Focus</small></div></div><div class="focus-controls"><button type="button" class="primary-button" id="focus-start">Start</button><button type="button" class="secondary-button hidden" id="focus-pause">Pause</button><button type="button" class="primary-button hidden" id="focus-resume">Resume</button><button type="button" class="secondary-button" id="focus-reset">Reset</button></div><p class="focus-status" id="focus-status" role="status" aria-live="polite">Ready when you are.</p></section><aside class="focus-task-card"><div class="focus-task-selection"><span class="eyebrow">YOUR SESSION</span><h2>What are you focusing on?</h2><p>Select one of your current tasks to keep it in view while you work.</p><label class="field-label" for="focus-task-select">Task<select id="focus-task-select"><option value="">${t("focus.noTask")}</option></select></label><div class="focus-selected-task"><span class="focus-selected-mark">✦</span><div><small>Currently selected</small><strong id="focus-task-title">No task selected</strong></div></div></div><div id="break-game-panel" class="break-game-panel hidden" aria-label="Break mini-game"></div></aside></div>`;
   pageContent.append(view);
 
   const durationSeconds = () => MODES[mode].minutes * 60;
@@ -182,15 +200,18 @@ export function initPomodoro({ state }) {
 
   function switchMode(nextMode) {
     if (!MODES[nextMode]) return;
-    clearTimer();
+    const wasRunning = intervalId !== null;
+    if (wasRunning && deadline !== null) {
+      remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    } else {
+      remainingSeconds = MODES[nextMode].minutes * 60;
+    }
     mode = nextMode;
-    breakGameAllowed = false;
-    if (mode === "focus") stopBreakGame($("#break-game-panel", view));
-    remainingSeconds = durationSeconds();
     paused = false;
     finished = false;
     completionPlayed = false;
-    statusKey = "focus.modeReady";
+    statusKey = wasRunning ? "focus.inProgress" : "focus.modeReady";
+    breakGameAllowed = wasRunning && (mode === "short" || mode === "long");
     render();
   }
 
@@ -227,6 +248,24 @@ export function initPomodoro({ state }) {
   }
 
   view.querySelectorAll("[data-pomodoro-mode]").forEach(button => button.addEventListener("click", () => switchMode(button.dataset.pomodoroMode)));
+  view.querySelectorAll("[data-focus-duration]").forEach(input => {
+    input.addEventListener("change", () => {
+      const modeKey = input.dataset.focusDuration;
+      const value = Number(input.value);
+      const minutes = Number.isFinite(value) ? Math.max(1, Math.min(180, Math.round(value))) : MODES[modeKey].minutes;
+      MODES[modeKey].minutes = minutes;
+      input.value = String(minutes);
+      try {
+        localStorage.setItem("studyflow_pomodoro_durations", JSON.stringify(Object.fromEntries(Object.entries(MODES).map(([key, modeConfig]) => [key, modeConfig.minutes]))));
+      } catch (_) { /* Storage may be unavailable. */ }
+      if (modeKey === mode && intervalId === null && !paused) {
+        remainingSeconds = durationSeconds();
+        finished = false;
+        statusKey = "focus.resetMessage";
+      }
+      render();
+    });
+  });
   startButton.addEventListener("click", start);
   pauseButton.addEventListener("click", pause);
   resumeButton.addEventListener("click", start);
@@ -241,6 +280,10 @@ export function initPomodoro({ state }) {
     view.querySelector(".focus-timer-card").setAttribute("aria-label", t("focus.title"));
     view.querySelector(".focus-mode-tabs").setAttribute("aria-label", t("focus.title"));
     view.querySelectorAll("[data-pomodoro-mode]").forEach(button => { button.textContent = t(`focus.${button.dataset.pomodoroMode}`); });
+    view.querySelectorAll("[data-focus-duration-label]").forEach(label => { label.textContent = t(`focus.${label.dataset.focusDurationLabel}`); });
+    view.querySelectorAll("[data-focus-duration]").forEach(input => {
+      input.setAttribute("aria-label", t("focus.durationInMinutes", { mode: t(`focus.${input.dataset.focusDuration}`) }));
+    });
     startButton.textContent = t("focus.start");
     pauseButton.textContent = t("focus.pause");
     resumeButton.textContent = t("focus.resume");

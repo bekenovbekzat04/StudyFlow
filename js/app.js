@@ -85,7 +85,7 @@ function initializeApp() {
   function weekTasks() {
     const { monday, sunday } = currentWeek();
     return state.tasks.map(task => ({ task, due: parseTaskDate(task.dueDate) }))
-      .filter(item => item.due && item.due >= monday && item.due <= sunday)
+      .filter(item => item.task.deletedAt == null && item.task.status !== "completed" && item.due && item.due >= monday && item.due <= sunday)
       .sort((a, b) => a.due - b.due || String(a.task.title).localeCompare(String(b.task.title), dashboardLocale()));
   }
 
@@ -124,7 +124,7 @@ function initializeApp() {
       const progress = subtaskCount ? ` · ${completedSubtasks}/${subtaskCount}` : "";
       return `<button type="button" class="agenda-item dashboard-deadline-item ${subject ? "" : "is-no-subject"}" data-dashboard-task="${escapeHTML(task.id)}" style="--subject-color:${accent}"><span class="agenda-time">${escapeHTML(formatDue(dateKey(due), getLanguage()))}</span><span class="agenda-dot ${subject ? (color.toLowerCase() === "#ffffff" ? "is-white-subject-dot" : "") : "is-no-subject-dot"}" style="background-color:${color}"></span><span class="dashboard-deadline-copy"><strong>${escapeHTML(task.title)}</strong><small><span class="task-subject-chip ${subject ? "" : "task-no-subject"}">${escapeHTML(subject?.name || t("tasks.noSubject"))}</span> · ${t(statusKey)} · ${t(`tasks.${String(task.priority || "medium").toLowerCase()}`)}${progress}</small></span></button>`;
     };
-    const visibleDeadlines = scheduled.slice(0, 3);
+    const visibleDeadlines = scheduled.slice(0, 2);
     const extraCount = scheduled.length - visibleDeadlines.length;
     $("#upcoming-deadlines").innerHTML = visibleDeadlines.map(renderDeadline).join("") + (extraCount > 0 ? `<button type="button" class="dashboard-week-more" data-dashboard-week-more>${t("calendar.moreTasks", { count: extraCount })}</button>` : "");
     weekMoreDialog.querySelector("h2").textContent = t("dashboard.upcomingWeek");
@@ -165,7 +165,10 @@ function initializeApp() {
       const subtaskCount = task.subtasks?.length || 0;
       const completedSubtasks = task.subtasks?.filter(subtask => subtask.is_completed).length || 0;
       const progress = subtaskCount ? ` · ${completedSubtasks}/${subtaskCount}` : "";
-      return `<button type="button" class="dashboard-today-task ${task.status === "completed" ? "is-completed" : ""}" data-dashboard-task="${escapeHTML(task.id)}"><span class="subject-dot ${dotClass}" style="background-color:${color}"></span><span class="dashboard-today-copy"><strong>${escapeHTML(task.title)}</strong><small><span class="task-subject-chip ${subject ? "" : "task-no-subject"}">${escapeHTML(subject?.name || t("tasks.noSubject"))}</span> · ${t(statusKey)}${progress}</small></span><span class="priority ${escapeHTML(task.priority)}">${t(`tasks.${String(task.priority).toLowerCase()}`)}</span></button>`;
+      const completionAction = task.status !== "completed"
+        ? `<button type="button" class="dashboard-complete-action" data-dashboard-complete="${escapeHTML(task.id)}">${t("dashboard.markCompleted")}</button>`
+        : "";
+      return `<div class="dashboard-today-task ${task.status === "completed" ? "is-completed" : ""}"><button type="button" class="dashboard-today-open" data-dashboard-task="${escapeHTML(task.id)}"><span class="subject-dot ${dotClass}" style="background-color:${color}"></span><span class="dashboard-today-copy"><strong>${escapeHTML(task.title)}</strong><small><span class="task-subject-chip ${subject ? "" : "task-no-subject"}">${escapeHTML(subject?.name || t("tasks.noSubject"))}</span> · ${t(statusKey)}${progress}</small></span><span class="priority ${escapeHTML(task.priority)}">${t(`tasks.${String(task.priority).toLowerCase()}`)}</span></button>${completionAction}</div>`;
     }).join("");
     $("#dashboard-today-count").textContent = t("dashboard.taskCount", { count: todayTasks.length });
     $("#dashboard-today-empty").classList.toggle("hidden", todayTasks.length > 0);
@@ -175,6 +178,11 @@ function initializeApp() {
   pageContent.addEventListener("click", event => {
     if (event.target.closest("[data-dashboard-add-task]")) {
       tasksModule?.openDashboardAddTask();
+      return;
+    }
+    const complete = event.target.closest("[data-dashboard-complete]");
+    if (complete) {
+      tasksModule?.completeTaskById(complete.dataset.dashboardComplete);
       return;
     }
     if (event.target.closest("[data-dashboard-week-more]")) {

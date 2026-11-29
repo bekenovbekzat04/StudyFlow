@@ -18,7 +18,7 @@ export async function saveTaskWithSubtasks(userId, taskId, task, subtasks) {
     p_title: task.title,
     p_description: task.description,
     p_due_date: task.due_date,
-    p_status: toDatabaseStatus(task.status),
+    p_status: toDatabaseStatus(task.status) === "completed" ? "todo" : toDatabaseStatus(task.status),
     p_priority: task.priority,
     p_subtasks: subtasks.map((subtask, position) => ({
       id: subtask.id || null,
@@ -29,23 +29,34 @@ export async function saveTaskWithSubtasks(userId, taskId, task, subtasks) {
   });
   if (error) throw error;
   if (!data?.task) throw new Error("Task was not saved.");
+  if (toDatabaseStatus(task.status) === "completed") {
+    const { data: completedTask, error: completionError } = await supabaseClient.from("tasks")
+      .update({ status: "completed" })
+      .eq("id", data.task.id).eq("user_id", userId).is("deleted_at", null)
+      .select(`${TASK_COLUMNS},task_subtasks(id,title,is_completed,position,created_at,updated_at)`).maybeSingle();
+    if (completionError) throw completionError;
+    if (!completedTask) throw new Error("Task was not found or you do not have permission to update it.");
+    return completedTask;
+  }
   return data.task;
 }
 
 export async function completeTaskWithSubtasks(userId, taskId) {
-  const { data, error } = await supabaseClient.rpc("studyflow_complete_tasks_with_subtasks_20261121", {
-    p_task_ids: [taskId]
-  });
+  const { data, error } = await supabaseClient.from("tasks")
+    .update({ status: "completed" })
+    .eq("id", taskId).eq("user_id", userId).is("deleted_at", null)
+    .select(`${TASK_COLUMNS},task_subtasks(id,title,is_completed,position,created_at,updated_at)`).maybeSingle();
   if (error) throw error;
-  if (!Array.isArray(data) || data.length !== 1) throw new Error("Task was not found or you do not have permission to update it.");
-  return data[0];
+  if (!data) throw new Error("Task was not found or you do not have permission to update it.");
+  return data;
 }
 
 export async function completeTasksWithSubtasks(userId, taskIds) {
   if (!taskIds.length) return [];
-  const { data, error } = await supabaseClient.rpc("studyflow_complete_tasks_with_subtasks_20261121", {
-    p_task_ids: taskIds
-  });
+  const { data, error } = await supabaseClient.from("tasks")
+    .update({ status: "completed" })
+    .eq("user_id", userId).is("deleted_at", null).in("id", taskIds)
+    .select(`${TASK_COLUMNS},task_subtasks(id,title,is_completed,position,created_at,updated_at)`);
   if (error) throw error;
   return Array.isArray(data) ? data : [];
 }
@@ -88,12 +99,10 @@ export async function updateTask(userId, taskId, task) {
 
 export async function updateTaskStatus(userId, taskId, status) {
   const normalizedStatus = toDatabaseStatus(status);
-  if (normalizedStatus === "completed") {
-    throw new Error("Use completeTaskWithSubtasks for parent completion.");
-  }
   const { data, error } = await supabaseClient.from("tasks")
     .update({ status: normalizedStatus })
-    .eq("id", taskId).eq("user_id", userId).is("deleted_at", null).select(TASK_COLUMNS).maybeSingle();
+    .eq("id", taskId).eq("user_id", userId).is("deleted_at", null)
+    .select(normalizedStatus === "completed" ? `${TASK_COLUMNS},task_subtasks(id,title,is_completed,position,created_at,updated_at)` : TASK_COLUMNS).maybeSingle();
   if (error) throw error;
   if (!data) throw new Error("Task was not found or you do not have permission to update it.");
   return data;

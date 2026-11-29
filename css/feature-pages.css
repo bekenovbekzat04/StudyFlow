@@ -53,6 +53,12 @@ html,body{height:100%}body{overflow:hidden}.app-shell{height:100vh;height:100dvh
 .global-search-results{position:absolute;z-index:45;top:calc(100% + 7px);left:0;right:0;max-height:min(360px,60vh);overflow-y:auto;padding:5px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px #25213b24}
 .global-search-result{display:grid;gap:4px;width:100%;padding:10px;border:0;border-radius:7px;background:#fff;text-align:left;cursor:pointer}.global-search-result:hover,.global-search-result:focus-visible{background:#f7f6fc;outline:0}.global-search-result strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#44465b;font:600 11px "DM Sans",sans-serif}.global-search-result small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9295a8;font:10px "DM Sans",sans-serif}.global-search-empty{margin:0;padding:13px 10px;color:#9295a8;font-size:11px;text-align:center}
 .dashboard-today-panel{display:flex;flex-direction:column;align-self:stretch;min-height:0}.dashboard-today-panel>.panel-heading{flex:0 0 auto}.dashboard-today-panel .dashboard-today-count{margin-left:7px;color:#9295a8;font:500 10px "DM Sans",sans-serif;letter-spacing:0}.dashboard-today-list::-webkit-scrollbar{width:5px}.dashboard-today-list::-webkit-scrollbar-thumb{border-radius:6px;background:#ddd9ef}.dashboard-today-list::-webkit-scrollbar-track{background:transparent}.dashboard-today-panel>.empty-state{flex:0 0 auto;padding:22px 8px}
+/* Scoped Dashboard card completion action */
+.dashboard-today-open{display:flex;align-items:center;gap:11px;flex:1 1 auto;min-width:0;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer}
+.dashboard-today-task{display:flex;align-items:center}
+.dashboard-complete-action{flex:0 0 auto;min-height:30px;margin-left:8px;padding:6px 8px;border:1px solid #e7e3fb;border-radius:7px;background:#f8f7ff;color:#7564e8;font:600 9px "DM Sans",sans-serif;cursor:pointer;white-space:nowrap}
+.dashboard-complete-action:hover{background:#efecff}
+.analytics-stat-card strong,.analytics-deadline strong{padding-inline:4px}
 .dashboard-overdue-count{flex:0 0 auto;color:#d17a70;font-size:10px;font-weight:700}
 @media(max-height:700px){.sidebar-navigation>.workspace-label{margin-top:17px;margin-bottom:8px}.sidebar-navigation>.tools-label{margin-top:15px}.sidebar-bottom{padding-top:7px}.sidebar-navigation .nav-item{padding-top:9px;padding-bottom:9px}}
 @media(max-width:850px){.topbar-search{flex-basis:200px;width:200px}}

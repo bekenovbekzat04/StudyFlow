@@ -15,7 +15,12 @@ async function upsertProfile(user, fullName) {
 const PROFILE_COLUMNS = "id,full_name,preferred_language,created_at,bio,university,major,year,timezone";
 
 export async function signUp(email, password, fullName) {
-  const result = await supabaseClient.auth.signUp({ email, password, options: { data: { full_name: fullName } } });
+  const result = await supabaseClient.auth.signUp({
+  email,
+  password,
+  options: {
+    data: { full_name: fullName },
+    emailRedirectTo: `${window.location.origin}${window.location.pathname}`}});
   if (result.error) throw result.error;
   const profileResult = result.data.user && result.data.session
     ? await tryUpsertProfile(result.data.user, fullName)
