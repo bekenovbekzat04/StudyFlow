@@ -224,11 +224,13 @@ export function initTasks({ state, onDataChanged, notify }) {
   }
 
   function renderTaskRows(tasks) {
+    const overdueTaskIds = new Set(getOverdueTasks(state.tasks).map(task => String(task.id)));
     return tasks.map(task => {
       const subject = state.subjects.find(item => String(item.id) === String(task.subjectId));
       const subjectColor = subject ? validSubjectColor(subject.color) : "#ffffff";
       const whiteSubjectColor = Boolean(subject && subjectColor.toLowerCase() === "#ffffff");
       const statusKey = task.status === "completed" ? "tasks.completed" : task.status === "progress" ? "tasks.inProgress" : "tasks.toDo";
+      const overdueDateClass = overdueTaskIds.has(String(task.id)) ? " is-overdue" : "";
       const subtaskCount = task.subtasks?.length || 0;
       const completedSubtasks = task.subtasks?.filter(subtask => subtask.is_completed).length || 0;
       const subtaskProgress = subtaskCount
@@ -237,7 +239,7 @@ export function initTasks({ state, onDataChanged, notify }) {
       return `
       <article class="task-row task-workspace-row ${task.status === "completed" ? "task-completed" : ""} ${hasValidDueDate(task.dueDate) ? "task-has-deadline" : ""}">
         ${selectionCheckbox(task.id, task.title)}
-        <div class="task-main"><button type="button" class="task-title task-open-button" data-open-task="${escapeHTML(task.id)}" aria-label="${escapeHTML(t("tasks.openTask", { title: task.title }))}">${escapeHTML(task.title)}${subtaskProgress}</button>${task.description ? `<span class="task-description-preview">${escapeHTML(task.description)}</span>` : ""}<div class="task-meta"><i class="subject-dot ${subject ? whiteSubjectColor ? "is-white-subject-dot" : "" : "is-no-subject-dot"}" style="background-color:${subjectColor}"></i><span class="task-subject-name ${subject ? "" : "task-no-subject"}">${escapeHTML(subject?.name || t("tasks.noSubject"))}</span><span class="task-meta-divider" aria-hidden="true">·</span><span class="task-due-date">${escapeHTML(hasValidDueDate(task.dueDate) ? formatDue(task.dueDate, getLanguage()) : t("tasks.noDate"))}</span></div></div>
+        <div class="task-main"><button type="button" class="task-title task-open-button" data-open-task="${escapeHTML(task.id)}" aria-label="${escapeHTML(t("tasks.openTask", { title: task.title }))}">${escapeHTML(task.title)}${subtaskProgress}</button>${task.description ? `<span class="task-description-preview">${escapeHTML(task.description)}</span>` : ""}<div class="task-meta"><i class="subject-dot ${subject ? whiteSubjectColor ? "is-white-subject-dot" : "" : "is-no-subject-dot"}" style="background-color:${subjectColor}"></i><span class="task-subject-name ${subject ? "" : "task-no-subject"}">${escapeHTML(subject?.name || t("tasks.noSubject"))}</span><span class="task-meta-divider" aria-hidden="true">·</span><span class="task-due-date${overdueDateClass}">${escapeHTML(hasValidDueDate(task.dueDate) ? formatDue(task.dueDate, getLanguage()) : t("tasks.noDate"))}</span></div></div>
         <div class="task-right"><span class="priority ${escapeHTML(task.priority)}">${t(`tasks.${task.priority.toLowerCase()}`)}</span><select class="status-select status-${escapeHTML(task.status)}" data-status="${escapeHTML(task.id)}" aria-label="${t("tasks.status")}"><option value="todo" ${task.status === "todo" ? "selected" : ""}>${t("tasks.toDo")}</option><option value="progress" ${task.status === "progress" ? "selected" : ""}>${t("tasks.inProgress")}</option><option value="completed" ${task.status === "completed" ? "selected" : ""}>${t("tasks.completed")}</option></select><div class="task-actions"><button type="button" class="task-action" data-edit="${escapeHTML(task.id)}">${taskIcon("edit")}<span>${t("tasks.edit")}</span></button><button type="button" class="task-action delete" data-delete="${escapeHTML(task.id)}">${taskIcon("delete")}<span>${t("tasks.delete")}</span></button></div><span class="task-status-label">${t(statusKey)}</span></div>
       </article>`;
     }).join("");

@@ -6,15 +6,14 @@ import { enhanceFilterDropdown } from "../utils/filterDropdown.js";
 
 const DEFAULT_DURATIONS = {
   focus: 25,
-  short: 5,
-  long: 15
+  break: 5
 };
 
 function loadDurations() {
   try {
     const saved = JSON.parse(localStorage.getItem("studyflow_pomodoro_durations") || "{}");
     return Object.fromEntries(Object.entries(DEFAULT_DURATIONS).map(([mode, fallback]) => {
-      const value = Number(saved[mode]);
+      const value = Number(mode === "break" ? saved.break ?? saved.short : saved[mode]);
       return [mode, Number.isFinite(value) ? Math.max(1, Math.min(180, Math.round(value))) : fallback];
     }));
   } catch (_) {
@@ -33,7 +32,7 @@ export function initPomodoro({ state }) {
   const view = document.createElement("section");
   view.id = "focus-mode-page";
   view.className = "focus-page hidden";
-  view.innerHTML = `<div class="focus-page-heading"><div><h1>Focus Mode</h1><p>A little focused time goes a long way.</p></div></div><div class="focus-layout"><section class="focus-timer-card" aria-label="Pomodoro timer"><div class="focus-mode-tabs" role="group" aria-label="Timer mode"><button type="button" data-pomodoro-mode="focus" class="active">Focus</button><button type="button" data-pomodoro-mode="short">Short Break</button><button type="button" data-pomodoro-mode="long">Long Break</button></div><div class="focus-duration-settings"><label><span data-focus-duration-label="focus">Focus</span><input type="number" min="1" max="180" step="1" value="${MODES.focus.minutes}" data-focus-duration="focus" aria-label="${escapeHTML(t("focus.durationInMinutes", { mode: t("focus.focus") }))}"><small>${t("focus.minutesShort")}</small></label><label><span data-focus-duration-label="short">Short Break</span><input type="number" min="1" max="180" step="1" value="${MODES.short.minutes}" data-focus-duration="short" aria-label="${escapeHTML(t("focus.durationInMinutes", { mode: t("focus.short") }))}"><small>${t("focus.minutesShort")}</small></label><label><span data-focus-duration-label="long">Long Break</span><input type="number" min="1" max="180" step="1" value="${MODES.long.minutes}" data-focus-duration="long" aria-label="${escapeHTML(t("focus.durationInMinutes", { mode: t("focus.long") }))}"><small>${t("focus.minutesShort")}</small></label></div><div class="focus-timer-ring" id="focus-timer-ring"><div class="focus-timer-face"><span id="focus-time">${formatInitialTime(MODES.focus.minutes)}</span><small id="focus-mode-label">Focus</small></div></div><div class="focus-controls"><button type="button" class="primary-button" id="focus-start">Start</button><button type="button" class="secondary-button hidden" id="focus-pause">Pause</button><button type="button" class="primary-button hidden" id="focus-resume">Resume</button><button type="button" class="secondary-button" id="focus-reset">Reset</button></div><p class="focus-status" id="focus-status" role="status" aria-live="polite">Ready when you are.</p></section><aside class="focus-task-card"><div class="focus-task-selection"><span class="eyebrow">YOUR SESSION</span><h2>What are you focusing on?</h2><p>Select one of your current tasks to keep it in view while you work.</p><label class="field-label" for="focus-task-select">Task<select id="focus-task-select"><option value="">${t("focus.noTask")}</option></select></label><div class="focus-selected-task"><span class="focus-selected-mark">✦</span><div><small>Currently selected</small><strong id="focus-task-title">No task selected</strong></div></div></div><div id="break-game-panel" class="break-game-panel hidden" aria-label="Break mini-game"></div></aside></div>`;
+  view.innerHTML = `<div class="focus-page-heading"><div><h1>Focus Mode</h1><p>A little focused time goes a long way.</p></div></div><div class="focus-layout"><section class="focus-timer-card" aria-label="Pomodoro timer"><div class="focus-mode-tabs" role="group" aria-label="Timer mode"><button type="button" data-pomodoro-mode="focus" class="active">Focus</button><button type="button" data-pomodoro-mode="break">Break</button></div><div class="focus-timer-ring" id="focus-timer-ring"><div class="focus-timer-face"><button type="button" id="focus-time" class="focus-time-display">${formatInitialTime(MODES.focus.minutes)}</button><small id="focus-mode-label">Focus</small></div></div><div class="focus-controls"><button type="button" class="primary-button" id="focus-start">Start</button><button type="button" class="secondary-button hidden" id="focus-pause">Pause</button><button type="button" class="primary-button hidden" id="focus-resume">Resume</button><button type="button" class="secondary-button" id="focus-reset">Reset</button></div><p class="focus-status" id="focus-status" role="status" aria-live="polite">Ready when you are.</p></section><aside class="focus-task-card"><div class="focus-task-selection"><span class="eyebrow">YOUR SESSION</span><h2>What are you focusing on?</h2><p>Select one of your current tasks to keep it in view while you work.</p><label class="field-label" for="focus-task-select">Task<select id="focus-task-select"><option value="">${t("focus.noTask")}</option></select></label><div class="focus-selected-task"><span class="focus-selected-mark">✦</span><div><small>Currently selected</small><strong id="focus-task-title">No task selected</strong></div></div></div><div id="break-game-panel" class="break-game-panel hidden" aria-label="Break mini-game"></div></aside></div>`;
   pageContent.append(view);
 
   const durationSeconds = () => MODES[mode].minutes * 60;
@@ -47,6 +46,7 @@ export function initPomodoro({ state }) {
   let audioContext = null;
   let statusKey = "focus.ready";
   let breakGameAllowed = false;
+  let durationInput = null;
 
   const timeDisplay = $("#focus-time", view);
   const modeLabel = $("#focus-mode-label", view);
@@ -65,10 +65,63 @@ export function initPomodoro({ state }) {
     return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
   }
 
+  function cancelDurationEdit() {
+    if (!durationInput) return;
+    durationInput.replaceWith(timeDisplay);
+    durationInput = null;
+    render();
+    timeDisplay.focus();
+  }
+
+  function beginDurationEdit() {
+    if (intervalId !== null || durationInput) return;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.className = "focus-duration-input";
+    input.min = "1";
+    input.max = "180";
+    input.step = "1";
+    input.required = true;
+    input.value = String(MODES[mode].minutes);
+    input.setAttribute("aria-label", t("focus.durationInMinutes", { mode: t(`focus.${mode}`) }));
+    input.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelDurationEdit();
+        return;
+      }
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      if (!input.reportValidity()) return;
+      const minutes = input.valueAsNumber;
+      MODES[mode].minutes = minutes;
+      try {
+        localStorage.setItem("studyflow_pomodoro_durations", JSON.stringify({
+          focus: MODES.focus.minutes,
+          break: MODES.break.minutes
+        }));
+      } catch (_) { /* Storage may be unavailable. */ }
+      remainingSeconds = minutes * 60;
+      finished = false;
+      completionPlayed = false;
+      statusKey = paused ? "focus.paused" : "focus.modeReady";
+      durationInput = null;
+      input.replaceWith(timeDisplay);
+      render();
+      timeDisplay.focus();
+    });
+    timeDisplay.replaceWith(input);
+    durationInput = input;
+    input.focus();
+    input.select();
+  }
+
   function render() {
     const total = durationSeconds();
     const progress = Math.max(0, Math.min(100, ((total - remainingSeconds) / total) * 100));
-    timeDisplay.textContent = formatTime(remainingSeconds);
+    if (!durationInput) timeDisplay.textContent = formatTime(remainingSeconds);
+    timeDisplay.disabled = intervalId !== null;
+    timeDisplay.setAttribute("aria-label", t("focus.durationInMinutes", { mode: t(`focus.${mode}`) }));
     modeLabel.textContent = t(`focus.${mode}`);
     statusDisplay.textContent = t(statusKey, { mode: t(`focus.${mode}`) });
     ring.style.setProperty("--focus-progress", `${progress}%`);
@@ -83,7 +136,7 @@ export function initPomodoro({ state }) {
   function syncBreakGame() {
     const taskSelection = view.querySelector(".focus-task-selection");
     const gamePanel = $("#break-game-panel", view);
-    const isBreak = mode === "short" || mode === "long";
+    const isBreak = mode === "break";
     const isBreakActive = isBreak && breakGameAllowed && intervalId !== null && !finished && !view.classList.contains("hidden");
     taskSelection.classList.toggle("hidden", isBreakActive);
     gamePanel.classList.toggle("hidden", !isBreakActive);
@@ -152,6 +205,7 @@ export function initPomodoro({ state }) {
   }
 
   function start() {
+    if (durationInput) cancelDurationEdit();
     if (intervalId !== null) return;
     try {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -167,7 +221,7 @@ export function initPomodoro({ state }) {
     statusKey = "focus.inProgress";
     deadline = Date.now() + remainingSeconds * 1000;
     intervalId = window.setInterval(tick, 1000);
-    breakGameAllowed = mode === "short" || mode === "long";
+    breakGameAllowed = mode === "break";
     render();
   }
 
@@ -188,6 +242,7 @@ export function initPomodoro({ state }) {
   }
 
   function reset() {
+    if (durationInput) cancelDurationEdit();
     clearTimer();
     breakGameAllowed = false;
     remainingSeconds = durationSeconds();
@@ -200,6 +255,7 @@ export function initPomodoro({ state }) {
 
   function switchMode(nextMode) {
     if (!MODES[nextMode]) return;
+    if (durationInput) cancelDurationEdit();
     const wasRunning = intervalId !== null;
     if (wasRunning && deadline !== null) {
       remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -211,7 +267,7 @@ export function initPomodoro({ state }) {
     finished = false;
     completionPlayed = false;
     statusKey = wasRunning ? "focus.inProgress" : "focus.modeReady";
-    breakGameAllowed = wasRunning && (mode === "short" || mode === "long");
+    breakGameAllowed = wasRunning && mode === "break";
     render();
   }
 
@@ -248,24 +304,7 @@ export function initPomodoro({ state }) {
   }
 
   view.querySelectorAll("[data-pomodoro-mode]").forEach(button => button.addEventListener("click", () => switchMode(button.dataset.pomodoroMode)));
-  view.querySelectorAll("[data-focus-duration]").forEach(input => {
-    input.addEventListener("change", () => {
-      const modeKey = input.dataset.focusDuration;
-      const value = Number(input.value);
-      const minutes = Number.isFinite(value) ? Math.max(1, Math.min(180, Math.round(value))) : MODES[modeKey].minutes;
-      MODES[modeKey].minutes = minutes;
-      input.value = String(minutes);
-      try {
-        localStorage.setItem("studyflow_pomodoro_durations", JSON.stringify(Object.fromEntries(Object.entries(MODES).map(([key, modeConfig]) => [key, modeConfig.minutes]))));
-      } catch (_) { /* Storage may be unavailable. */ }
-      if (modeKey === mode && intervalId === null && !paused) {
-        remainingSeconds = durationSeconds();
-        finished = false;
-        statusKey = "focus.resetMessage";
-      }
-      render();
-    });
-  });
+  timeDisplay.addEventListener("click", beginDurationEdit);
   startButton.addEventListener("click", start);
   pauseButton.addEventListener("click", pause);
   resumeButton.addEventListener("click", start);
@@ -280,10 +319,8 @@ export function initPomodoro({ state }) {
     view.querySelector(".focus-timer-card").setAttribute("aria-label", t("focus.title"));
     view.querySelector(".focus-mode-tabs").setAttribute("aria-label", t("focus.title"));
     view.querySelectorAll("[data-pomodoro-mode]").forEach(button => { button.textContent = t(`focus.${button.dataset.pomodoroMode}`); });
-    view.querySelectorAll("[data-focus-duration-label]").forEach(label => { label.textContent = t(`focus.${label.dataset.focusDurationLabel}`); });
-    view.querySelectorAll("[data-focus-duration]").forEach(input => {
-      input.setAttribute("aria-label", t("focus.durationInMinutes", { mode: t(`focus.${input.dataset.focusDuration}`) }));
-    });
+    timeDisplay.setAttribute("aria-label", t("focus.durationInMinutes", { mode: t(`focus.${mode}`) }));
+    if (durationInput) durationInput.setAttribute("aria-label", t("focus.durationInMinutes", { mode: t(`focus.${mode}`) }));
     startButton.textContent = t("focus.start");
     pauseButton.textContent = t("focus.pause");
     resumeButton.textContent = t("focus.resume");
@@ -302,6 +339,7 @@ export function initPomodoro({ state }) {
     refreshTasks,
     refreshLanguage,
     stop() {
+      if (durationInput) cancelDurationEdit();
       clearTimer();
       breakGameAllowed = false;
       stopBreakGame($("#break-game-panel", view));

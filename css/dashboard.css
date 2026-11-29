@@ -117,7 +117,7 @@
 .task-open-button{display:block;width:100%;padding:0;border:0;background:transparent;color:#3e4055;text-align:left;font:inherit;font-weight:700;cursor:pointer}
 .task-open-button:hover{color:#6655d5;text-decoration:underline;text-decoration-color:#c9c1fb;text-underline-offset:3px}
 .task-workspace-row .task-due-date{color:#8d90a2}
-.overdue-workspace .task-workspace-row .task-due-date{color:#bd7167;font-weight:600}
+.overdue-workspace .task-workspace-row .task-due-date,.task-workspace-row .task-due-date.is-overdue{color:#bd7167;font-weight:600}
 @media(max-width:1000px){
   .overdue-workspace .tasks-workspace-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
   .overdue-workspace .tasks-search-field{grid-column:1/-1}
